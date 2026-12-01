@@ -1,0 +1,30 @@
+Case,Description,Producer -> Consumer (distance),Hardware mechanism,Test program(s),Expected penalty,Result
+D1,ALU result -> rs1 of next instruction,R/I-type -> any rs1 (1),Forward EX/MEM -> EX (fwd_a=01),hw_fwd_exmem; hw_data_combo,0 cycles,PASS
+D2,ALU result -> rs2 of next instruction,R/I-type -> R-type/branch rs2 (1),Forward EX/MEM -> EX (fwd_b=01),hw_fwd_exmem,0 cycles,PASS
+D3,ALU result -> rs1 two instructions later,R/I-type -> any rs1 (2),Forward MEM/WB -> EX (fwd_a=10),hw_fwd_memwb,0 cycles,PASS
+D4,ALU result -> rs2 two instructions later,R/I-type -> rs2 (2),Forward MEM/WB -> EX (fwd_b=10),hw_fwd_memwb,0 cycles,PASS
+D5,Result -> consumer three instructions later,any writer -> rs1/rs2 (3),Register-file bypass WB -> ID (byp_a/byp_b),hw_fwd_memwb; hw_fwd_exmem,0 cycles,PASS
+D6,Load -> rs1 of next instruction,lw/lh/lb -> rs1 (1),Load-use STALL 1 cycle then MEM/WB -> EX,hw_load_use; hw_data_combo,1 cycle,PASS
+D7,Load -> rs2 of next instruction,load -> rs2 (1),Load-use STALL 1 cycle then MEM/WB -> EX,hw_load_use,1 cycle,PASS
+D8,Load -> consumer two instructions later,load -> rs (2),Forward MEM/WB -> EX (no stall),hw_load_use,0 cycles,PASS
+D9,ALU result -> store DATA (rs2),R/I-type -> sw/sh/sb rs2 (1 and 2),Forward into rs2 before ALUSrc mux; travels in EX/MEM,hw_fwd_store,0 cycles,PASS
+D10,ALU result -> store ADDRESS (rs1),R/I-type -> store rs1 (1 and 2),Forward EX/MEM or MEM/WB -> EX,hw_fwd_store,0 cycles,PASS
+D11,Load -> store DATA,lw -> sw rs2 (1),Load-use STALL then MEM/WB -> EX,hw_fwd_store; hw_data_combo,1 cycle,PASS
+D12,Load -> next load base address (pointer chase),lw -> lw rs1 (1),Load-use STALL,hw_load_use,1 cycle,PASS
+D13,Non-ALU producers (lui; auipc; jal/jalr link),lui/auipc/jal/jalr -> rs (1-3),EX/MEM forward selects imm for lui; link arrives via WB bypass,hw_fwd_special; hw_cf_jal; hw_cf_jalr,0 cycles,PASS
+D14,Writes to x0,any -> x0 consumer,Forward/bypass disabled when rd = x0,hw_fwd_special; hw_load_use,0 cycles,PASS
+D15,Both operands forwarded from different stages,two producers -> rs1+rs2,fwd_a=01 with fwd_b=10 (and mirrored),hw_fwd_memwb; hw_data_combo,0 cycles,PASS
+D16,Same register written twice in flight,two writers of rd -> consumer,EX/MEM has priority over MEM/WB (newest value),hw_fwd_special,0 cycles,PASS
+D17,Both operands are the same forwarded register,add x5;x5;x5 chain,fwd_a=fwd_b=01,hw_fwd_exmem,0 cycles,PASS
+D18,Producer -> branch compare operands,ALU or load -> beq..bgeu,Forward into branch ALU; load needs STALL,hw_fwd_branch_jalr; hw_cf_*,0 (ALU) / 1 (load),PASS
+D19,Producer -> jalr base register,ALU or load -> jalr rs1,Forward EX/MEM / MEM/WB; load needs STALL,hw_fwd_branch_jalr; hw_cf_jalr,0 (ALU) / 1 (load),PASS
+D21,Every load width forwarded after stall,lb/lbu/lh/lhu/lw -> rs1,WB value is the sign/zero-extended data,hw_load_use,1 cycle,PASS
+D22,Back-to-back load-use pairs,lw;use;lw;use,Two independent 1-cycle stalls,hw_load_use,1 + 1 cycles,PASS
+D24,Store then load of the same address,sw -> lw (memory RAW),No pipeline hazard (memory written in MEM before the load's MEM),hw_fwd_store,0 cycles,PASS
+D25,sb/sh with forwarded data,ALU -> sb/sh rs2,Forward then store_align lane shift,hw_fwd_store,0 cycles,PASS
+C1,Load-use stall followed by EX/MEM + MEM/WB forwards,lw;add;add,Stall then forward from both stages,hw_data_combo,1 cycle,PASS
+C2,Load-use stall in the same cycle as WB->ID bypass,addi;filler;lw;add(uses both),Stall discards bypass; value re-read from regfile next cycle,hw_data_combo,1 cycle,PASS
+C3,Load chain lw;lw;use,two loads -> use,Stall on 2nd load + MEM/WB forward of 1st,hw_data_combo,1 cycle,PASS
+C4,Store with rs1 from MEM/WB and rs2 from EX/MEM,two producers -> sw,fwd_a=10 and fwd_b=01 into a store,hw_data_combo,0 cycles,PASS
+C5,Load-use into a taken branch,lw -> bge (taken),Stall then branch flush,hw_data_combo,1 + 2 cycles,PASS
+C6,Array-sum loop (all paths every iteration),lw;add;addi;addi;bne loop,Stall + EX/MEM + MEM/WB + taken branch,hw_data_combo,1 + 2 per iteration,PASS
