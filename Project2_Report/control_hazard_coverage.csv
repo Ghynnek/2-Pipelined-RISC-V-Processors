@@ -1,0 +1,20 @@
+Case,Instruction / combination,Scenario,Hardware action,Test program(s),Penalty,Result
+B1,beq,taken fwd; not taken; taken equal negatives; backward taken then not taken; back-to-back; branch in shadow,Redirect in EX: flush IF/ID + ID/EX,hw_cf_beq,2 cycles if taken / 0 if not,PASS
+B2,bne,taken; not taken; sign-differs; backward; back-to-back; shadow,Redirect in EX: flush IF/ID + ID/EX,hw_cf_bne,2 / 0,PASS
+B3,blt,-1<1 taken; 1<-1 not; equal not taken; backward; back-to-back; shadow,Redirect in EX (slt result),hw_cf_blt,2 / 0,PASS
+B4,bge,1>=-1 taken; equal taken; -1>=1 not; backward; back-to-back; shadow,Redirect in EX (slt result inverted),hw_cf_bge,2 / 0,PASS
+B5,bltu,1<0xFFFFFFFF taken; reverse not; equal not; backward; back-to-back; shadow,Redirect in EX (sltu result),hw_cf_bltu,2 / 0,PASS
+B6,bgeu,0xFFFFFFFF>=1 taken; equal taken; reverse not; backward; back-to-back; shadow,Redirect in EX (sltu inverted),hw_cf_bgeu,2 / 0,PASS
+J1,jal,rd=x0 fwd; link used immediately; backward; jal->jal->jal chain; jalr+wfi in shadow; call/return,Redirect in EX: flush IF/ID + ID/EX,hw_cf_jal,2 cycles,PASS
+J2,jalr,base from EX/MEM; non-zero offset; odd target (bit0 cleared); jump table via load (stall+flush); rd = rs1 = ra; recursion depth 4,Redirect in EX: flush IF/ID + ID/EX,hw_cf_jalr,2 cycles (+1 if base is a load),PASS
+K1,branch + jal,taken branch with jal in its shadow,jal squashed,hw_cf_combo,2,PASS
+K2,jal + branch,jal with a taken branch in its shadow,branch squashed,hw_cf_combo,2,PASS
+K3,branch -> jal,not-taken branch immediately followed by jal,no flush then flush,hw_cf_combo,0 + 2,PASS
+K4,branch -> branch -> branch,taken branch landing directly on another taken branch (x3),consecutive redirects,hw_cf_combo,2 each,PASS
+K5,jalr -> branch,return lands on a taken branch,two consecutive redirects,hw_cf_combo,2 + 2,PASS
+K6,branch + wfi,wfi in the shadow of a taken branch must not halt,halt bit cleared by flush,hw_cf_combo; hw_cf_jal,2,PASS
+K7,load + branch,load-use stall on branch operand then taken,stall then flush,hw_cf_combo; hw_data_combo,1 + 2,PASS
+K8,nested loops + call,inner bne + outer blt with jal/jalr inside,many redirects,hw_cf_combo,2 per taken,PASS
+K9,jalr + branch,branch in the shadow of jalr,branch squashed,hw_cf_combo,2,PASS
+K10,store in shadow,sw in the shadow of a taken branch must not write memory,mem_write cleared by flush,hw_cf_beq..hw_cf_bgeu,2,PASS
+S1,All single-cycle programs unmodified,proj1_base_test; proj1_cf_test; proj1_mergesort; proj1_extrasort; grendel; 158-program course suite,full hazard + forwarding hardware,riscv/*.s; riscv/cpre3810_test_assembly_program_suite,-,PASS
