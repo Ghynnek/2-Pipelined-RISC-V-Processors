@@ -138,7 +138,39 @@ architecture structure of RISCV_Processor is
     );
   end component;
    
-   component forwarding_unit is --new for hw
+   component wb_bypass is
+    port (
+      i_wr_en   : in  std_logic;
+      i_wr_addr : in  std_logic_vector(4 downto 0);
+      i_wr_data : in  std_logic_vector(31 downto 0);
+      i_rs      : in  std_logic_vector(4 downto 0);
+      i_rf_data : in  std_logic_vector(31 downto 0);
+      o_data    : out std_logic_vector(31 downto 0));
+  end component;
+
+  component halt_detect is
+    port (
+      i_inst : in  std_logic_vector(31 downto 0);
+      o_halt : out std_logic);
+  end component;
+
+  component store_align is
+    port (
+      i_addr   : in  std_logic_vector(1 downto 0);
+      i_funct3 : in  std_logic_vector(2 downto 0);
+      i_data   : in  std_logic_vector(31 downto 0);
+      o_be     : out std_logic_vector(3 downto 0);
+      o_data   : out std_logic_vector(31 downto 0));
+  end component;
+
+  component org2 is
+    port (
+      i_A : in  std_logic;
+      i_B : in  std_logic;
+      o_F : out std_logic);
+  end component;
+
+  component forwarding_unit is --new for hw
     port (
       i_ex_rs1        : in  std_logic_vector(4 downto 0);
       i_ex_rs2        : in  std_logic_vector(4 downto 0);
@@ -406,10 +438,8 @@ signal x_alu_a : std_logic_vector(31 downto 0);
 signal x_alu_b : std_logic_vector(31 downto 0);
 signal x_alu_result : std_logic_vector(31 downto 0);
 signal x_zero : std_logic;
-signal sb_be : std_logic_vector(3 downto 0);
-signal sh_be : std_logic_vector(3 downto 0);
-signal sb_data : std_logic_vector(31 downto 0);
-signal sh_data : std_logic_vector(31 downto 0);
+signal m_link : std_logic;                          -- jal or jalr in MEM
+signal m_alu_or_link : std_logic_vector(31 downto 0);
 --new for hw
 signal x_fwd_a    : std_logic_vector(1 downto 0);   -- forwarding select for rs1
 signal x_fwd_b    : std_logic_vector(1 downto 0);   -- forwarding select for rs2
@@ -460,10 +490,11 @@ begin
     AUIPC => d_auipc, ImmSrc => d_imm_src, ALUControl => d_alu_ctrl);
   U_REGFILE: reg_file port map(iCLK, s_reset, s_RegWr, s_RegWrAddr,
     s_RegWrData, d_inst(19 downto 15), d_inst(24 downto 20), d_reg_read1, d_reg_read2);
-    d_rs1_val <= s_RegWrData when (s_RegWr ='1' and s_RegWrAddr /= "00000" and s_RegWrAddr = d_inst(19 downto 15) ) else d_reg_read1; --new for hardware
-    d_rs2_val <= s_RegWrData when (s_RegWr ='1' and s_RegWrAddr /= "00000" and s_RegWrAddr = d_inst(24 downto 20)) else d_reg_read2; -- new for hardware
+  -- WB -> ID register-file bypass (new for hardware)
+  U_BYP_RS1: wb_bypass port map(s_RegWr, s_RegWrAddr, s_RegWrData, d_inst(19 downto 15), d_reg_read1, d_rs1_val);
+  U_BYP_RS2: wb_bypass port map(s_RegWr, s_RegWrAddr, s_RegWrData, d_inst(24 downto 20), d_reg_read2, d_rs2_val);
   U_IMMGEN: imm_gen port map(d_inst, d_imm_src, d_imm);
-  d_halt <= '1' when d_inst = x"10500073" else '0';
+  U_HALT: halt_detect port map(d_inst, d_halt);
   U_ID_EX: reg_ID_EX port map(
     i_clk => iCLK,
     i_rst => s_reset,
@@ -613,24 +644,12 @@ U_FWDB: mux4_32 port map(
   oALUOut <= x_alu_result;
   -- Store address, width and data must all come from MEM, not current decode.
   s_DMemAddr <= m_alu_result;
-  m_fwd_data <= m_imm when m_lui = '1' else
-              m_pc_plus4 when m_jump = '1' or m_jump_reg = '1' else
-              m_alu_result;
+  -- value forwarded from MEM: lui -> imm, jal/jalr -> pc+4, otherwise ALU result
+  U_MLINK_OR:  org2    port map(m_jump, m_jump_reg, m_link);
+  U_MFWD_LINK: mux2_32 port map(m_alu_result, m_pc_plus4, m_link, m_alu_or_link);
+  U_MFWD_LUI:  mux2_32 port map(m_alu_or_link, m_imm, m_lui, m_fwd_data);
   s_DMemWr <= m_mem_write and not s_reset;
-  with m_alu_result(1 downto 0) select
-    sb_be <= "0001" when "00", "0010" when "01", "0100" when "10", "1000" when others;
-  sh_be <= "0011" when m_alu_result(1) = '0' else "1100";
-  with m_funct3 select
-    s_DMemBE <= sb_be when "000", sh_be when "001", "1111" when others;
-  with m_alu_result(1 downto 0) select
-    sb_data <= x"000000" & m_reg_read2(7 downto 0) when "00",
-               x"0000" & m_reg_read2(7 downto 0) & x"00" when "01",
-               x"00" & m_reg_read2(7 downto 0) & x"0000" when "10",
-               m_reg_read2(7 downto 0) & x"000000" when others;
-  sh_data <= x"0000" & m_reg_read2(15 downto 0) when m_alu_result(1) = '0' else
-             m_reg_read2(15 downto 0) & x"0000";
-  with m_funct3 select
-    s_DMemData <= sb_data when "000", sh_data when "001", m_reg_read2 when others;
+  U_STORE: store_align port map(m_alu_result(1 downto 0), m_funct3, m_reg_read2, s_DMemBE, s_DMemData);
   U_WB_SELECT: writeback_select port map(
     w_alu_result, w_dmem_out, w_imm, w_funct3, w_mem_to_reg, w_lui,
     w_pc_plus4, w_jump, w_jump_reg, s_RegWrData);

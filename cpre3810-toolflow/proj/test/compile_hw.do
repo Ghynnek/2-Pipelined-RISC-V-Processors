@@ -28,6 +28,9 @@ vcom -2008 src/writeback_select.vhd
 vcom -2008 src/pipeline_regs.vhd
 vcom -2008 src/hazard_detection.vhd
 vcom -2008 src/forwarding_unit.vhd
+vcom -2008 src/wb_bypass.vhd
+vcom -2008 src/halt_detect.vhd
+vcom -2008 src/store_align.vhd
 vcom -2008 src/TopLevel/mem.vhd
 vcom -2008 src/TopLevel/RISCV_Processor.vhd
 vcom -2008 test/tb_pipeline_regs.vhd
