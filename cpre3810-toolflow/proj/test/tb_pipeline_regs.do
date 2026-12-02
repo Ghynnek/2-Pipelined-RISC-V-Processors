@@ -22,5 +22,5 @@ add wave -unsigned -label "EX/MEM out"    $t/s_exmem_out
 add wave -label "EX/MEM valid"            $t/s_exmem_rw
 add wave -unsigned -label "MEM/WB out"    $t/s_memwb_out
 add wave -label "MEM/WB valid"            $t/s_memwb_rw
-run -all
+run 500 ns   ;# tb has no stop: tests finish by 451 ns
 wave zoom full
